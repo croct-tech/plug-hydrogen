@@ -1,4 +1,5 @@
 import {parse, serialize} from 'cookie';
+import type {HydrogenSession} from '@shopify/hydrogen';
 import {Token} from '@croct/sdk/token';
 import {base64UrlDecode} from '@croct/sdk/base64Url';
 import type {Env} from './config/env';
@@ -21,10 +22,18 @@ export type ResolverContext = {
         query: (query: string) => Promise<{data?: unknown}>,
     },
     storefront: {i18n: {language: string, country: string}},
+
+    /**
+     * The storefront session, where a storefront with its own sign-in keeps the signed-in user.
+     */
+    session: HydrogenSession,
 };
 
 /**
  * Resolves the logged-in user's identifier from the Hydrogen context.
+ *
+ * It runs on every request, and its result decides the visitor's identity: a visitor identified
+ * or anonymized during a request keeps that identity on later requests only if this agrees.
  */
 export type UserIdResolver = (context: ResolverContext) => Promise<string | null> | string | null;
 

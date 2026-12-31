@@ -1,6 +1,7 @@
 import {ApiKey} from '@croct/sdk/apiKey';
 import {Token} from '@croct/sdk/token';
-import {RouterContextProvider} from 'react-router';
+import {createSession as createRouterSession, RouterContextProvider, type SessionData} from 'react-router';
+import type {HydrogenSession} from '@shopify/hydrogen';
 import {createCroctMiddleware, type CroctOptions} from './middleware';
 import {writeCroctCookies} from './request';
 import {getRequestContext, type RequestContext} from './config/context';
@@ -19,6 +20,7 @@ describe('createCroctMiddleware', () => {
         env?: Record<string, string | undefined>,
         isLoggedIn?: boolean,
         customerId?: string | null,
+        session?: Record<string, string>,
         i18n?: {
             language: string,
             country: string,
@@ -39,6 +41,21 @@ describe('createCroctMiddleware', () => {
             .toString('base64');
 
         return ApiKey.of(identifier, `ES256;${privateKey}`);
+    }
+
+    function createSession(values: Record<string, string>): HydrogenSession {
+        const session = createRouterSession<SessionData>();
+
+        for (const [name, value] of Object.entries(values)) {
+            session.set(name, value);
+        }
+
+        return {
+            get: session.get,
+            set: session.set,
+            unset: session.unset,
+            commit: () => Promise.resolve(''),
+        };
     }
 
     function previewToken(exp: number): string {
@@ -64,6 +81,7 @@ describe('createCroctMiddleware', () => {
             env = {PUBLIC_CROCT_APP_ID: APP_ID},
             isLoggedIn = false,
             customerId = null,
+            session = {},
             i18n = {
                 language: 'EN',
                 country: 'US',
@@ -91,6 +109,7 @@ describe('createCroctMiddleware', () => {
                 query: query,
             },
             storefront: {i18n: i18n},
+            session: createSession(session),
         });
 
         const next = jest.fn(() => Promise.resolve(new Response('ok')));
@@ -259,6 +278,48 @@ describe('createCroctMiddleware', () => {
 
         expect(request.preferredLocale).toBe('fr-FR');
         expect(Token.parse(request.userToken).getSubject()).toBe('custom-user');
+    });
+
+    it('should identify the user a custom resolver reads from the session', async () => {
+        const {request} = await run({
+            session: {customerId: 'session-user'},
+            options: {
+                userIdResolver: ({session}) => session.get('customerId') ?? null,
+            },
+        });
+
+        expect(Token.parse(request.userToken).getSubject()).toBe('session-user');
+    });
+
+    it('should keep an identified token while the resolver returns its user', async () => {
+        const token = Token.issue(APP_ID, 'session-user')
+            .withDuration(3600)
+            .toString();
+
+        const {request} = await run({
+            cookies: {'ct.user_token': token},
+            session: {customerId: 'session-user'},
+            options: {
+                userIdResolver: ({session}) => session.get('customerId') ?? null,
+            },
+        });
+
+        expect(request.userToken).toBe(token);
+    });
+
+    it('should anonymize an identified visitor once the resolver no longer returns the user', async () => {
+        const token = Token.issue(APP_ID, 'session-user')
+            .withDuration(3600)
+            .toString();
+
+        const {request} = await run({
+            cookies: {'ct.user_token': token},
+            options: {
+                userIdResolver: ({session}) => session.get('customerId') ?? null,
+            },
+        });
+
+        expect(Token.parse(request.userToken).isAnonymous()).toBe(true);
     });
 
     it('should re-issue an expired token', async () => {
