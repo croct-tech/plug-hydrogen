@@ -17,6 +17,12 @@ describe('createCroctContext', () => {
                     country: 'US',
                 },
             },
+            session: {
+                get: () => undefined,
+                set: () => undefined,
+                unset: () => undefined,
+                commit: () => Promise.resolve(''),
+            },
         };
     }
 
