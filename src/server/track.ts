@@ -6,6 +6,7 @@ import {FilteredLogger} from '@croct/sdk/logging/filteredLogger';
 import {getEnvEntry, getEnvFlag} from '../config/env';
 import {getApiKey} from '../config/security';
 import {getDefaultFetchTimeout} from '../config/timeout';
+import {isTestMode} from '../config/testMode';
 import {type CroctContext, getEnv, getRequestContext} from '../config/context';
 
 /**
@@ -30,15 +31,29 @@ export type TrackOptions = Omit<BaseOptions, 'apiKey' | 'appId'> & {
  * The event belongs to the same client, user, and session as the request: it carries the
  * client ID, the user token, and the IP address of the request. As a server has no tab, each
  * event gets a tab of its own.
+ *
+ * In test mode, the event is not sent.
  */
 export async function track<T extends EventType>(
     type: T,
     payload: TrackedEventPayload<T>,
     options: TrackOptions,
 ): Promise<void> {
-    const {scope, url, logger, ...rest} = options;
+    const {scope, url, logger: customLogger, ...rest} = options;
     const env = getEnv(scope);
     const request = getRequestContext(scope, true);
+    const logger = customLogger ?? (
+        getEnvFlag(env.PUBLIC_CROCT_DEBUG)
+            ? new ConsoleLogger()
+            : FilteredLogger.include(new ConsoleLogger(), ['warn', 'error'])
+    );
+
+    if (isTestMode(env)) {
+        logger.debug('Test mode is enabled, so the event was not sent.');
+
+        return;
+    }
+
     const timeout = getDefaultFetchTimeout(env);
 
     return publish<T>(
@@ -59,11 +74,7 @@ export async function track<T extends EventType>(
             apiKey: getApiKey(env),
             ...getEnvEntry('baseEndpointUrl', env.PUBLIC_CROCT_BASE_ENDPOINT_URL),
             ...(timeout !== undefined && {timeout: timeout}),
-            logger: logger ?? (
-                getEnvFlag(env.PUBLIC_CROCT_DEBUG)
-                    ? new ConsoleLogger()
-                    : FilteredLogger.include(new ConsoleLogger(), ['warn', 'error'])
-            ),
+            logger: logger,
             ...rest,
         },
     );

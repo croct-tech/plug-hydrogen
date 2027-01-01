@@ -209,6 +209,36 @@ describe('track', () => {
         expect(sendEvent.mock.calls[0][1].logger).toBeInstanceOf(ConsoleLogger);
     });
 
+    it.each<[string, Env, string]>([
+        ['the environment variable is true', {...env, PUBLIC_CROCT_TEST: 'true'}, 'development'],
+        ['the code runs in a test environment', env, 'test'],
+    ])('should not send the event when %s', async (_, scopeEnv, environment) => {
+        process.env.NODE_ENV = environment;
+
+        const logger = {
+            debug: jest.fn(),
+            info: jest.fn(),
+            warn: jest.fn(),
+            error: jest.fn(),
+        };
+
+        await track('goalCompleted', {goalId: 'signup'}, {
+            scope: createScope(scopeEnv),
+            logger: logger,
+        });
+
+        expect(sendEvent).not.toHaveBeenCalled();
+        expect(logger.debug).toHaveBeenCalledWith('Test mode is enabled, so the event was not sent.');
+    });
+
+    it('should report a missing request context in test mode', async () => {
+        const scope = {env: {...env, PUBLIC_CROCT_TEST: 'true'}};
+
+        await expect(track('goalCompleted', {goalId: 'signup'}, {scope: scope})).rejects.toThrow(
+            'Croct\'s request context is missing.',
+        );
+    });
+
     it('should report errors tracking the event', async () => {
         const error = new Error('Failed to track the event.');
 
