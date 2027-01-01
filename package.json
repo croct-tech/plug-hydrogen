@@ -77,9 +77,9 @@
   },
   "dependencies": {
     "@croct/json": "^2.1.0",
-    "@croct/plug": "^0.24.0",
-    "@croct/plug-react": "^0.18.0",
-    "@croct/sdk": "^0.22.2",
+    "@croct/plug": "^0.25.0",
+    "@croct/plug-react": "^0.19.2",
+    "@croct/sdk": "^0.23.1",
     "cookie": "^1.1.1"
   },
   "devDependencies": {

@@ -2,6 +2,7 @@ export * from './fetchContent';
 export * from './evaluate';
 export * from './identify';
 export * from './anonymize';
+export * from './track';
 
 export {createCroctMiddleware} from '../middleware';
 export {createCroctContext} from '../remix';
